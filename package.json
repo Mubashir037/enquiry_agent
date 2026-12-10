@@ -5,6 +5,8 @@
   "main": "src/agent.js",
   "scripts": {
     "start": "node src/agent.js",
+    "test": "node tests/matcher.test.js && node tests/run.js",
+    "test-unit": "node tests/matcher.test.js",
     "test-enquiries": "node tests/run.js",
     "test-live": "node tests/run.js --live"
   },
