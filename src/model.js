@@ -22,7 +22,7 @@ async function callModel({ task, system, prompt, meta }) {
 
   const key = process.env.GEMINI_API_KEY;
   if (!key) throw new Error('GEMINI_API_KEY is missing (copy .env.example to .env)');
-  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`;
 
   const generationConfig = { temperature: 0, responseMimeType: 'application/json' };

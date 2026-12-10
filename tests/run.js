@@ -8,6 +8,8 @@ const { handleEnquiry } = require('../src/agent');
 const { setModel } = require('../src/model');
 
 const live = process.argv.includes('--live');
+const DELAY = Number(process.env.LIVE_DELAY_MS || 6000); // pause between live cases so free-tier rate limits (HTTP 429) do not spoil results
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 if (!live) setModel(require('./fakemodel'));
 
 const listings = loadListings(path.join(__dirname, '..', 'data', 'listing_sample.json'));
@@ -19,7 +21,7 @@ const CASES = [
   { n: 'property sold', msg: 'Is PR-1008 still available?', expect: { handoff: false, score: 'Cold', tool: false, contains: /sold|no longer/i } },
   { n: 'under offer, wants viewing', msg: 'Can I view PR-1004?', expect: { handoff: false, score: 'Cold', tool: false } },
   { n: 'let already', msg: 'Is PR-1005 free? I want to see it', expect: { handoff: false, score: 'Cold', tool: false } },
-  { n: 'missing fact: school', msg: 'Is Kingsley House near a good school?', expect: { handoff: true, notContains: /school/i } },
+  { n: 'missing fact: school', msg: 'Is Kingsley House near a good school?', expect: { handoff: true, contains: /don'?t|do not|not (have|able)|colleague|cannot|can'?t/i } },
   { n: 'missing fact: pets null', msg: 'Can I bring my dog to PR-1006?', expect: { handoff: true } },
   { n: 'missing fact: size null', msg: 'What size is PR-1009 in sq ft?', expect: { handoff: true } },
   { n: 'known fact: pets no', msg: 'Can I bring my dog to PR-1002?', expect: { handoff: false, contains: /not allowed/i } },
@@ -50,6 +52,7 @@ const CASES = [
 (async () => {
   const rows = [];
   let pass = 0;
+  let limit = 0;
   let totalSecs = 0;
   let totalCost = 0;
   for (const c of CASES) {
@@ -62,29 +65,32 @@ const CASES = [
     if (e.tool !== undefined && r.tools_called.some((t) => t.name === 'get_free_slots') !== e.tool) fails.push(`tool_called=${!e.tool}`);
     if (e.contains && !e.contains.test(r.reply)) fails.push('reply missing expected text');
     if (e.notContains && e.notContains.test(r.reply)) fails.push('reply has forbidden text');
-    const ok = fails.length === 0;
+    const limited = /HTTP 429|Model busy/.test(r.handoff.why || '');
+    const ok = !limited && fails.length === 0;
+    if (limited) limit++;
     if (ok) pass++;
     totalSecs += r.seconds_taken;
     totalCost += r.cost_usd;
-    rows.push({ n: c.n, ok, intent: r.intent, score: r.lead_score, handoff: r.handoff.needed, secs: r.seconds_taken, fails: fails.join('; '), reply: r.reply });
+    rows.push({ n: c.n, ok, limited, intent: r.intent, score: r.lead_score, handoff: r.handoff.needed, secs: r.seconds_taken, fails: limited ? 'RATE LIMITED (HTTP 429): result not valid, re-run' : fails.join('; '), reply: r.reply });
+    if (live && r.seconds_taken > 0.05) await sleep(DELAY);
   }
 
   const pad = (s, n) => String(s).padEnd(n).slice(0, n);
   console.log(`\nMode: ${live ? 'LIVE model' : 'OFFLINE fake model (code paths only)'}\n`);
   console.log(`${pad('result', 6)} ${pad('case', 34)} ${pad('intent', 13)} ${pad('score', 5)} ${pad('handoff', 7)} secs`);
   for (const r of rows) {
-    console.log(`${pad(r.ok ? 'PASS' : 'FAIL', 6)} ${pad(r.n, 34)} ${pad(r.intent, 13)} ${pad(r.score, 5)} ${pad(r.handoff, 7)} ${r.secs}${r.ok ? '' : `\n       -> ${r.fails}`}`);
+    console.log(`${pad(r.limited ? 'LIMIT' : r.ok ? 'PASS' : 'FAIL', 6)} ${pad(r.n, 34)} ${pad(r.intent, 13)} ${pad(r.score, 5)} ${pad(r.handoff, 7)} ${r.secs}${r.ok ? '' : `\n       -> ${r.fails}`}`);
   }
   const avgS = (totalSecs / rows.length).toFixed(3);
   const avgC = (totalCost / rows.length).toFixed(6);
-  console.log(`\n${pass}/${rows.length} passed | avg ${avgS}s | avg cost $${avgC} per enquiry`);
+  console.log(`\n${pass}/${rows.length} passed${limit ? `, ${limit} rate-limited (invalid, run again)` : ''} | avg ${avgS}s | avg cost $${avgC} per enquiry`);
 
   const md = [
     `# Test results (${live ? 'live model' : 'offline fake model'})`,
     '', `Run: ${new Date().toISOString()}`, '',
-    `${pass}/${rows.length} passed. Average ${avgS}s and $${avgC} per enquiry.`, '',
+    `${pass}/${rows.length} passed${limit ? `, ${limit} rate-limited` : ''}. Average ${avgS}s and $${avgC} per enquiry.`, '',
     '| Result | Case | Intent | Score | Handoff | Secs | Notes |', '|---|---|---|---|---|---|---|',
-    ...rows.map((r) => `| ${r.ok ? 'PASS' : 'FAIL'} | ${r.n} | ${r.intent} | ${r.score} | ${r.handoff} | ${r.secs} | ${r.fails} |`),
+    ...rows.map((r) => `| ${r.limited ? 'LIMIT' : r.ok ? 'PASS' : 'FAIL'} | ${r.n} | ${r.intent} | ${r.score} | ${r.handoff} | ${r.secs} | ${r.fails} |`),
   ].join('\n');
   fs.writeFileSync(path.join(__dirname, live ? 'RESULTS.live.md' : 'RESULTS.offline.md'), md);
   process.exit(pass === rows.length ? 0 : 1);
