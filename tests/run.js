@@ -8,7 +8,7 @@ const { handleEnquiry } = require('../src/agent');
 const { setModel } = require('../src/model');
 
 const live = process.argv.includes('--live');
-if (!live) setModel(require('./fakeModel'));
+if (!live) setModel(require('./fakemodel'));
 
 const listings = loadListings(path.join(__dirname, '..', 'data', 'listing_sample.json'));
 
