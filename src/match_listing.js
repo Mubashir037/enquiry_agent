@@ -128,7 +128,7 @@ function matchListing(listings, u, message) {
   if (wantType) c = c.filter((l) => l.type === wantType);
   if (bedrooms != null) c = c.filter((l) => l.bedrooms === bedrooms);
   if (city) c = c.filter((l) => cityName(l) === city);
-  if (budget != null) c = c.filter((l) => l.price != null && l.price <= budget * 1.1);
+  if (budget != null) c = c.filter((l) => l.price != null && l.price <= budget); // strict: "under £900" must never show £950
   c.sort((a, b) => (budget != null ? gap(budget, a.price) - gap(budget, b.price) : (a.price || 0) - (b.price || 0)));
   out.candidates = c.slice(0, 3);
   out.how = out.candidates.length ? 'search' : 'none';

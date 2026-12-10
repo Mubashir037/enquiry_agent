@@ -122,6 +122,20 @@ async function handleEnquiry(message, listings) {
   }
   result.reply = rep.data.reply;
 
+  // Guarantee search results show their price: if the model forgot, add one plain line per match
+  if (!listing && m.candidates.length && !m.unknownRef) {
+    const said = (c) => result.reply.replace(/,/g, '').includes(String(c.price));
+    if (!m.candidates.some(said)) {
+      const line = (c) => `${c.address} (${c.id}) - £${c.price.toLocaleString('en-GB')}${c.type === 'let' ? ' pcm' : ''}`;
+      result.reply += `\n\n${m.candidates.map(line).join('\n')}`;
+    }
+  }
+
+  // "Which property do you mean?" is a clarification, not missing data, so it never needs a human
+  const choiceOnly = (rep.data.topics || []).length > 0 && rep.data.topics.every((t) => /propert|listing|choice|which|selection|immobil|prona|zgjedh/i.test(t));
+  const clarifying = !listing && !m.unknownRef && (m.candidates.length > 0 || choiceOnly);
+  if (clarifying) rep.data.unanswered = false;
+
   if (m.unknownRef) {
     handoff(`Listing reference not found: ${m.unknownRef}`);
   } else if (rep.data.unanswered) {
