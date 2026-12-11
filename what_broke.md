@@ -68,6 +68,15 @@ Notes from my own testing: 31 enquiries, latest live model run in `tests/RESULTS
 ## 7. The listing-note rule for unfair screening is narrow
 
 It catches "no families" and "no DSS", but not wordings like "singles only" or "Christian tenants preferred". `over 25` could also match harmless text such as "over 25 sqm". **Status: Open.**
+## 8. The agent has no memory between messages
+
+**What happened:** in the web chat, "i want to view that" after a reply about Flat 4 got "which property?". Every message is handled as a new enquiry, so words like "that" or "yes" cannot be resolved.
+
+**Why:** the server passes only the latest message to the agent. No history and no last-matched-listing are kept.
+
+**Impact:** matches the brief, which tests single enquiries, but a real chat would feel forgetful. Failing safe: it asks which property instead of guessing.
+
+**Fix (not done):** return the matched listing id with each result, keep it in the page, and send it with the next message. **Status: Open.**
 
 ## What I would do next
 
