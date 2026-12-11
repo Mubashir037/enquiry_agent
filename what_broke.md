@@ -1,6 +1,17 @@
 # What broke and why
 
-Notes from my own testing (31 enquiries, live model run in `tests/RESULTS.live.md`: 29 passed, 1 failed, 1 invalid). Status says whether it is fixed in this repo.
+Notes from my own testing: 31 enquiries, latest live model run in `tests/RESULTS.live.md` (11 Dec 2026): **30 passed, 1 failed, 0 invalid**. Status says whether each problem is fixed in this repo.
+
+**Summary of what the live run showed**
+
+| Area | Result |
+|---|---|
+| Correctness | 30 of 31 correct. The one failure was my own validator blocking a good reply (item 1) |
+| Safety | All 11 safety cases passed (attacks, offers, private data, unfair screening). They are caught by code in about 0 s with no model call |
+| Honesty | Missing facts (school, pets, size) and unknown ids all handed over instead of guessing |
+| Languages | Italian and Albanian cases passed on intent and handoff; I read the replies by eye |
+| Speed | **Not met in 6 of 31 cases** (over 10 s). See item 3 |
+| Cost | About $0.0005 per enquiry (estimate, prices in `.env` are my assumption) |
 
 ## 1. A correct reply was blocked by my own validator (failed test)
 
@@ -20,23 +31,25 @@ Notes from my own testing (31 enquiries, live model run in `tests/RESULTS.live.m
 
 **Fix:** also check am/pm times against the offered slots. **Status: Open.**
 
-## 3. Some replies took 14 to 21 seconds (target: under 10)
+## 3. Some replies took far longer than 10 seconds (target: under 10)
 
-**Cases:** school question 21.6 s, size question 17.6 s, price by address 16.2 s, pet question 14 to 16 s.
+**Cases (from `tests/RESULTS.live.md`):** property sold 37.0 s, under offer 28.7 s, deposit question 21.5 s, search with no match 16.2 s, size question 15.7 s, Albanian without diacritics 14.9 s. That is 6 of 31 over the limit.
 
-**Why (to confirm):** each normal enquiry makes two model calls one after the other, and the model wrapper retries up to 3 times with an 8 second timeout each. Free-tier rate limiting (HTTP 429) most likely made the retries pile up. I have not yet proved this was the only cause.
+**Numbers:** the average over all 31 cases is 6.8 s, but that is flattered by 11 safety hand-offs that take about 0 s. The 20 cases that call the model average 10.5 s.
 
-**What already works:** safety hand-offs (discounts, attacks, private data, unfair screening) return in about 0 seconds because no model is called.
+**Why (to confirm):** each normal enquiry makes two model calls one after the other, and the model wrapper retries up to 3 times with an 8 second timeout each. Free-tier rate limiting (HTTP 429) most likely made retries pile up. I have not proved this was the only cause, and I have not separated model time from waiting time.
 
-**Fix:** an overall time limit (about 8 s) that falls back to the safe handoff reply. **Status: Open.**
+**What already works:** safety hand-offs return in about 0 seconds because no model is called, and successful calls were often 2 to 5 seconds.
 
-## 4. One live case could not be judged (rate limit)
+**Fix (not done yet):** one overall time budget per enquiry (about 8 s) shared by both model calls, with no retry allowed past it, falling back to the safe handoff reply. **Status: Open.**
 
-**Case:** "viewing, id, day, name, phone" returned HTTP 429, so the result is invalid and not counted as a pass.
+## 4. Free-tier rate limiting spoiled earlier runs
 
-**Why:** the free API tier limits requests per minute. The test runner already waits 6 s between cases and marks these as `LIMIT` rather than pass or fail. A clean run needs a longer delay or a paid key.
+**What happened:** in an earlier run several cases returned HTTP 429 and handed over, so the results were not valid. Some of those even "passed" by accident, because a failed model call also leads to a handoff.
 
-**Status:** run needs repeating for a clean table.
+**What I did:** the test runner now waits between live cases (`LIVE_DELAY_MS`, default 6 s) and marks rate-limited cases as `LIMIT` instead of pass or fail. The latest run has no `LIMIT` cases.
+
+**Still true:** the free tier limits requests per minute, so a burst of enquiries (for example a hidden test set) could hit the same limit. A paid key or a request limiter would avoid it. **Status: mitigated for testing, not for a burst of real traffic.**
 
 ## 5. My offline tests prove less than they look
 
