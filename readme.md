@@ -93,6 +93,7 @@ A second safety layer sits in the model's understanding step (`attack`, `asks_pr
 - **Slots:** the calendar is a deterministic mock, not a real diary.
 - **Matching:** street-name matching is simple. Two streets sharing a distinctive word cause a clarification question.
 - **Languages:** tested on English, Italian and Albanian only.
+  - **No conversation memory:** each message is handled on its own, so follow-ups like "that one" need the property named.
 
 ## Files
 
